@@ -17,6 +17,10 @@ Each SoC records its base in `socs/<soc>/qemu-base.env`:
   - headers are at the old paths: `hw/sysbus.h`, `hw/qdev-core.h`, `hw/qdev-properties.h`,
     `hw/irq.h`, `hw/registerfields.h` (not `hw/core/...`);
   - `hw/arm/ax3000-*` does not exist; use `fsl-imx8mp.c` / `imx8mp-evk.c` as the Cortex-A reference;
+  - register machines with `DEFINE_MACHINE_ARM(name, initfn)` from `hw/arm/machines-qom.h`. A
+    plain `DEFINE_MACHINE` builds but is missing from `qemu-system-aarch64 -M help` ("unsupported
+    machine type"). The Cortex-M reference `max78000fthr` has this problem on this base, so copy
+    its SoC code but not its machine macro (checked 2026-10-20 in the nrf52840 port);
   - `class_init(ObjectClass *, const void *)`, `const Property[]` without END_OF_LIST, and
     `arm_common_ss` are the same as upstream.
   Never edit LibAFL's own patches in the tree; add SoC code next to them.
