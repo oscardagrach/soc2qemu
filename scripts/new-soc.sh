@@ -55,6 +55,13 @@ if [[ ! -d "$ws" ]]; then
   echo "created $ws"
 fi
 
+# Phase-end commits in the worktree need an identity; borrow the kit repo's if the QEMU clone has none.
+for k in user.name user.email; do
+  git -C "$QEMU_SRC" config "$k" >/dev/null 2>&1 || {
+    v="$(git -C "$KIT_ROOT" config "$k" 2>/dev/null || true)"
+    [[ -n "$v" ]] && git -C "$QEMU_SRC" config "$k" "$v"
+  }
+done
 if [[ ! -d "$tree" ]]; then
   git -C "$QEMU_SRC" worktree add -b "soc/$soc" "$tree" "$ref"
 fi
