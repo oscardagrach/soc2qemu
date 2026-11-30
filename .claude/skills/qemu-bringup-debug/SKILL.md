@@ -31,8 +31,11 @@ bytes]; compare with the previous run. Log each iteration in `socs/<soc>/bringup
 | Spin reading a clock/PLL/sysctl register | lock / ready bit never sets | sysctl model: bit reads as 1 (source: TRM/BSP poll loop) |
 | Spin in DDR init (SPL) | DDR PHY training status bits | DDR controller stub returning "done/pass" for polled bits; DRAM is plain RAM |
 | Spin on UART status before printing | TX-ready / FIFO-not-full bit | reuse correct UART model or add the status bit (DW UART: USR @0x7c) |
-| Silent: no serial at all | wrong reset vector/entry, console UART base/regshift, chardev not attached | check `cmdline.txt`, CPU rvbar/init-svtor, `serial_hd()` index |
+| Silent: no serial at all | wrong reset vector/entry, console UART base/regshift, chardev not attached | check `cmdline.txt`, CPU rvbar/init-svtor (RISC-V: `resetvec`), `serial_hd()` index |
 | Stuck at `wfi` early | timer IRQ not wired, CNTFRQ 0, wrong PPI | wire generic timer PPIs, set `cntfrq` |
+| RISC-V: trap loop / hot PC at the trap vector | illegal instruction (vendor CSR or custom instruction the CPU model lacks), access fault on an unmapped address | add `int` to `log_flags`: each trap logs its cause; `mcause` 2 = illegal instruction (`mtval` holds the instruction), 1/5/7 = access fault (`mtval` = address). Add the CSR/extension to the CPU model or a stub for the address |
+| RISC-V: stuck at `wfi`, timer never fires | machine timer not wired, wrong `timebase-frequency`, external interrupt not reaching `mip.MEIP` | ACLINT mtimer at the spec address and frequency; PLIC context (or vendor controller) wired to the hart's M external interrupt |
+| RISC-V: silent after OpenSBI banner | wrong next-stage address/DTB in `a1`, console mismatch between OpenSBI and kernel | check `fw_dynamic` info / `-kernel` address, DTB `stdout-path` |
 | Hang after "Starting kernel" | earlycon base wrong, DTB mismatch, PSCI conduit, secondary CPUs | check DTB passed, PSCI mode vs firmware, `start-powered-off` |
 | Linux probe errors/timeouts | device modeled partially | model the next registers that driver touches (`unimp_accesses` for that device) |
 | Reset loop | watchdog firing or SoC reset register | model watchdog as disabled or implement reset correctly |
@@ -56,5 +59,5 @@ bytes]; compare with the previous run. Log each iteration in `socs/<soc>/bringup
 - `-d unimp,guest_errors,int,cpu_reset` via `log_flags` in run.yaml.
 - Trace a model: `-trace '<soc>_*'` in run.yaml args (needs trace events in the model).
 - GDB: add `-s -S` to args, run QEMU yourself in tmux, `gdb -ex 'target remote :1234'`
-  (check `gdb --configuration` lists arm/aarch64 support), break at the hot PC, inspect registers.
+  (check `gdb --configuration` lists arm/aarch64/riscv support), break at the hot PC, inspect registers.
 - `info mtree -f` through QMP `human-monitor-command` to confirm the memory map.

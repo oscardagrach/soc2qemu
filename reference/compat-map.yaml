@@ -58,3 +58,22 @@ snps,dw-pcie:           {qom_type: designware-pcie-host, fit: partial, verified:
 pci-host-ecam-generic:  {qom_type: gpex-pcihost, fit: drop-in, verified: 2026-10-16}
 arm,smmu-v3:            {qom_type: arm-smmuv3, fit: props, verified: 2026-10-16}
 virtio,mmio:            {qom_type: virtio-mmio, fit: drop-in, verified: 2026-10-16}
+
+# RISC-V (checked against upstream QEMU 11.1.50, 2026-11-30). The platform pieces are usually
+# created with helpers rather than qdev_new: sifive_plic_create(), riscv_aclint_mtimer_create(),
+# riscv_aclint_swi_create(), sifive_uart_create() (see hw/riscv/cv1800b.c).
+sifive,plic-1.0.0:      {qom_type: riscv.sifive.plic, fit: props, notes: "sifive_plic_create(); hart-config from riscv_plic_hart_config_string(); num-sources = riscv,ndev + 1", verified: 2026-11-30}
+riscv,plic0:            {qom_type: riscv.sifive.plic, fit: props, notes: "as sifive,plic-1.0.0", verified: 2026-11-30}
+thead,c900-plic:        {qom_type: riscv.sifive.plic, fit: partial, notes: "hw/riscv/cv1800b.c uses the plain SiFive PLIC for a C906; check T-Head-specific PLIC registers the firmware touches", verified: 2026-11-30}
+sifive,clint0:          {qom_type: riscv.aclint.mtimer, fit: props, notes: "CLINT = ACLINT SWI at +0 plus MTIMER at +0x4000 (riscv_aclint_swi_create + riscv_aclint_mtimer_create)", verified: 2026-11-30}
+riscv,clint0:           {qom_type: riscv.aclint.mtimer, fit: props, notes: "as sifive,clint0", verified: 2026-11-30}
+riscv,aclint-mtimer:    {qom_type: riscv.aclint.mtimer, fit: props, verified: 2026-11-30}
+riscv,aclint-mswi:      {qom_type: riscv.aclint.swi, fit: props, verified: 2026-11-30}
+riscv,machine-timer:    {qom_type: riscv.aclint.mtimer, fit: partial, notes: "Zephyr binding with separate mtime/mtimecmp regs; map them with the mtimer's timecmp-base/time-base offsets, check per-hart layout", verified: 2026-11-30}
+riscv,aplic:            {qom_type: riscv.aplic, fit: props, verified: 2026-11-30}
+riscv,imsics:           {qom_type: riscv.imsic, fit: props, verified: 2026-11-30}
+sifive,uart0:           {qom_type: riscv.sifive.uart, fit: drop-in, verified: 2026-11-30}
+sifive,gpio0:           {qom_type: sifive_soc.gpio, fit: drop-in, verified: 2026-11-30}
+sifive,spi0:            {qom_type: sifive.spi, fit: drop-in, verified: 2026-11-30}
+sifive,pwm0:            {qom_type: sifive-pwm, fit: drop-in, verified: 2026-11-30}
+sifive,fu540-c000-pdma: {qom_type: sifive.pdma, fit: drop-in, verified: 2026-11-30}

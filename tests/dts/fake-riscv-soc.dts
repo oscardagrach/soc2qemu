@@ -1,0 +1,53 @@
+/* SPDX-License-Identifier: MIT */
+/* dts2spec.py test input: a made-up RV64 SoC with the usual RISC-V pieces (cpu-intc per hart,
+ * PLIC, CLINT) plus devices that should map to existing QEMU models. */
+/dts-v1/;
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	compatible = "fake,rv-soc";
+	model = "Fake RISC-V SoC";
+
+	chosen { stdout-path = "serial0:115200n8"; };
+	aliases { serial0 = &uart0; };
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <1000000>;
+		cpu0: cpu@0 {
+			device_type = "cpu"; compatible = "thead,c906", "riscv"; reg = <0>;
+			riscv,isa = "rv64imafdc_zicsr_zifencei"; mmu-type = "riscv,sv39";
+			cpu0_intc: interrupt-controller { compatible = "riscv,cpu-intc"; interrupt-controller; #interrupt-cells = <1>; };
+		};
+		cpu1: cpu@1 {
+			device_type = "cpu"; compatible = "thead,c906", "riscv"; reg = <1>;
+			riscv,isa = "rv64imafdc_zicsr_zifencei"; mmu-type = "riscv,sv39";
+			cpu1_intc: interrupt-controller { compatible = "riscv,cpu-intc"; interrupt-controller; #interrupt-cells = <1>; };
+		};
+	};
+
+	memory@80000000 { device_type = "memory"; reg = <0x0 0x80000000 0x0 0x10000000>; };
+
+	soc {
+		compatible = "simple-bus"; #address-cells = <2>; #size-cells = <2>; ranges;
+		interrupt-parent = <&plic>;
+
+		clint: timer@2000000 {
+			compatible = "sifive,clint0", "riscv,clint0"; reg = <0x0 0x2000000 0x0 0x10000>;
+			interrupts-extended = <&cpu0_intc 3 &cpu0_intc 7 &cpu1_intc 3 &cpu1_intc 7>;
+		};
+		plic: interrupt-controller@c000000 {
+			compatible = "thead,c900-plic", "sifive,plic-1.0.0"; reg = <0x0 0xc000000 0x0 0x4000000>;
+			interrupt-controller; #interrupt-cells = <1>; riscv,ndev = <64>;
+			interrupts-extended = <&cpu0_intc 11 &cpu0_intc 9 &cpu1_intc 11 &cpu1_intc 9>;
+		};
+		uart0: serial@10000000 {
+			compatible = "ns16550a"; reg = <0x0 0x10000000 0x0 0x100>; reg-shift = <2>; reg-io-width = <4>;
+			interrupts = <10>; clock-frequency = <25000000>;
+		};
+		gpio@10012000 { compatible = "sifive,gpio0"; reg = <0x0 0x10012000 0x0 0x1000>; interrupts = <20 21>; };
+		dma@20000000 { compatible = "fake,dma"; reg = <0x0 0x20000000 0x0 0x1000>; interrupts = <30>; };
+	};
+};

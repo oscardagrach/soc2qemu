@@ -1,0 +1,9 @@
+# Self-test of the kit on RISC-V using the system QEMU and tests/fixture-rv32 (expected outcome: stall at stage1).
+machine: sifive_e
+qemu: /usr/bin/qemu-system-riscv32
+timeout: 20
+stall_seconds: 3
+args: [-kernel, "${KIT_ROOT}/tests/fixture-rv32/fixture.elf"]
+milestones:
+  - {name: stage1, regex: "fixture: stage1"}
+  - {name: stage2, regex: "fixture: stage2"}

@@ -7,4 +7,5 @@ socs/*/intake/text/
 __pycache__/
 .kit-append.lock
 tests/fixture-m3/fixture.elf
+tests/fixture-rv32/fixture.elf
 socs/*/fuzz/

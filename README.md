@@ -1,9 +1,10 @@
 # QEMU SoC porting kit
 
-Port a new Arm SoC to QEMU with Claude Code doing most of the work.
+Port a new Arm or RISC-V SoC to QEMU with Claude Code doing most of the work.
 
 ## Start a port
-1. `scripts/new-soc.sh <soc>` (first run clones and configures QEMU).
+1. `scripts/new-soc.sh <soc>` (first run clones and configures QEMU). For RISC-V add
+   `--arch riscv32` or `--arch riscv64`.
 2. Drop whatever you have into `socs/<soc>/inputs/`: DTS/DTB, TRM/datasheet PDFs, vendor
    BSP/SDK trees, firmware blobs or flash dumps, real-hardware boot logs, a NOTES.md.
 3. In Claude Code from this directory: `/qemu-soc-port <soc>` - or ask it to run the

@@ -9,7 +9,8 @@
     scripts/spec-check.py <soc> [--json]
 
 Errors (exit 1): overlapping regions, peripherals with no strategy, reuse models that don't
-exist in the SoC's QEMU tree, missing CPU/boot basics. Warnings: missing provenance, low
+exist in the SoC's QEMU tree, CPU models missing from target/<arch> (unless `strategy: new`),
+missing CPU/boot basics. Warnings: missing provenance, low
 confidence on boot-critical parts, shared IRQ numbers, unmapped console.
 """
 import json
@@ -40,10 +41,20 @@ def qom_exists(tree: Path, name: str) -> bool:
     return r.returncode == 0
 
 
-def cpu_exists(tree: Path, cpu: str) -> bool:
+def target_dir(spec: dict, soc: str) -> str:
+    """target/arm or target/riscv, from soc.arch (falling back to qemu-base.env, then arm)."""
+    arch = (spec.get("soc") or {}).get("arch") or ""
+    if not arch:
+        env = KIT / "socs" / soc / "qemu-base.env"
+        if env.exists():
+            arch = next((l.split("=", 1)[1] for l in env.read_text().splitlines() if l.startswith("QEMU_ARCH=")), "")
+    return "target/riscv" if str(arch).startswith("riscv") else "target/arm"
+
+
+def cpu_exists(tree: Path, cpu: str, tdir: str) -> bool:
     if not tree.exists():
         return True
-    r = subprocess.run(["git", "-C", str(tree), "grep", "-qF", f'"{cpu}"', "--", "target/arm"], capture_output=True)
+    r = subprocess.run(["git", "-C", str(tree), "grep", "-qF", f'"{cpu}"', "--", tdir], capture_output=True)
     return r.returncode == 0
 
 
@@ -52,6 +63,7 @@ def main() -> int:
     path = KIT / "socs" / soc / "spec" / "soc.yaml"
     spec = yaml.safe_load(path.read_text()) or {}
     tree = KIT / "worktrees" / soc
+    tdir = target_dir(spec, soc)
     errors, warnings = [], []
 
     if not spec.get("cpus"):
@@ -59,8 +71,11 @@ def main() -> int:
     for c in spec.get("cpus", []):
         if not c.get("type"):
             errors.append(f"cpu entry without type: {c}")
-        elif not cpu_exists(tree, c["type"]):
-            errors.append(f"cpu type {c['type']!r} not in target/arm (needs a new CPU model or a documented substitute)")
+        elif c.get("strategy") == "new":
+            warnings.append(f"cpu type {c['type']!r}: new CPU model to write in {tdir}")
+        elif not cpu_exists(tree, c["type"], tdir):
+            errors.append(f"cpu type {c['type']!r} not in {tdir} (needs a new CPU model, strategy: new, "
+                          f"or a documented substitute)")
     ic = spec.get("interrupt_controller") or {}
     if not ic.get("type"):
         errors.append("interrupt_controller.type missing")

@@ -28,7 +28,7 @@ existing model of the same class) to copy current idioms.
   (class dirs: char, timer, misc, gpio, i2c, ssi, sd, net, dma, intc, watchdog, rtc...).
 - Shared files only through the lock helper, never with Edit:
   `scripts/append-snippet.sh hw/<dir>/trace-events <<'X' ... X`, same for that dir's
-  `meson.build` and `Kconfig`. Wiring into `hw/arm/<soc>.c` is done by the integration
+  `meson.build` and `Kconfig`. Wiring into `hw/<arch>/<soc>.c` is done by the integration
   step unless your task says you own it.
 - Mandatory: `REG32`/`FIELD` defines, reset hold phase restoring reset values, VMState,
   trace events for reads/writes, `LOG_GUEST_ERROR` for bad offsets/sizes, MMIO ops
@@ -40,7 +40,8 @@ existing model of the same class) to copy current idioms.
 2. Add a qtest when the device has testable behaviour (`tests/qtest/<soc>_<dev>-test.c`,
    registered in `tests/qtest/meson.build` like the stm32l4x5 tests) once the device is
    wired into the machine. Run it with
-   `cd worktrees/<soc>/build && QTEST_QEMU_BINARY=./qemu-system-aarch64 ./tests/qtest/<soc>_<dev>-test`
+   `cd worktrees/<soc>/build && QTEST_QEMU_BINARY=./<qemu_binary> ./tests/qtest/<soc>_<dev>-test`
+   (`qemu_binary` from `socs/<soc>/run.yaml`, e.g. `qemu-system-aarch64`, `qemu-system-riscv32`)
    (the kit build dir is `build-kit` instead of `build` when `socs/<soc>/qemu-base.env` says `QEMU_BASE=libafl`).
 3. Return: files written, registers modeled, behaviours assumed (each with its source),
    anything left as LOG_UNIMP.

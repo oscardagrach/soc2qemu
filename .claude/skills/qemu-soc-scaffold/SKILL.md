@@ -7,25 +7,34 @@ description: Generate the QEMU SoC container, board/machine, Kconfig/meson wirin
 
 Input: `socs/<soc>/spec/soc.yaml` (passes `scripts/spec-check.py`). Work in
 `worktrees/<soc>`. Follow `reference/qemu-conventions.md`, and copy idioms from the
-reference file it names for this profile and base (`socs/<soc>/qemu-base.env`; Cortex-A:
+reference file it names for this arch, profile and base (`socs/<soc>/qemu-base.env`; Cortex-A:
 `hw/arm/ax3000-soc.c` upstream, `hw/arm/fsl-imx8mp.c` on the libafl base; Cortex-M:
-`hw/arm/max78000_soc.c`) - open it before writing anything.
+`hw/arm/max78000_soc.c`; RISC-V app: `hw/riscv/cv1800b.c` upstream, `hw/riscv/microchip_pfsoc.c`
+on the libafl base; RISC-V MCU: `hw/riscv/opentitan.c`) - open it before writing anything.
+`<arch>` below is `arm` or `riscv` (`QEMU_ARCH` in `qemu-base.env`, missing = arm).
 
 ## Files (names use `<soc>` with `-` -> `_` for C identifiers)
-- `include/hw/arm/<soc>.h` - SoC state struct (`<Soc>State`), memmap enum + table,
+- `include/hw/<arch>/<soc>.h` - SoC state struct (`<Soc>State`), memmap enum + table,
   IRQ numbers, child device members.
-- `hw/arm/<soc>.c` - SoC container (`TYPE_SYS_BUS_DEVICE` parent, like both references): instance_init
+- `hw/<arch>/<soc>.c` - SoC container (`TYPE_SYS_BUS_DEVICE` parent, like both references): instance_init
   creates children, realize sets props/maps/wires them.
-- `hw/arm/<soc>-boards.c` (or `<board>.c`) - `MachineClass` for `soc.board_name`: RAM,
+- `hw/<arch>/<soc>-boards.c` (or `<board>.c`) - `MachineClass` for `soc.board_name`: RAM,
   boot image loading per `boot.entry_mode`, `default_cpus`, `min/max_cpus`.
-- `hw/arm/Kconfig`, `hw/arm/meson.build` - entries mirroring neighbours.
+- `hw/<arch>/Kconfig`, `hw/<arch>/meson.build` - entries mirroring neighbours.
+- A CPU with `strategy: new` (RISC-V vendor CSRs/instructions, see the conventions) is its own
+  change in `target/<arch>/`: scaffold with the closest existing model first so the machine
+  builds and boots as far as it can, then add the new model and switch `cpu-type`.
 
 ## What realize must contain
 1. Memory: ROM/SRAM/DRAM regions from `memory` (`memory_region_init_rom` /
    `memory_region_init_ram`; DRAM from `machine->ram`).
-2. CPUs exactly as the spec says (types, count, MPIDR affinity, has_el3/el2, rvbar /
-   init-svtor = `boot.reset_vector`, secondaries `start-powered-off` if the ROM releases them).
-3. Interrupt controller and CPU wiring (timer PPIs, maintenance IRQ, IRQ/FIQ/VIRQ/VFIQ).
+2. CPUs exactly as the spec says. Arm: types, count, MPIDR affinity, has_el3/el2, rvbar /
+   init-svtor = `boot.reset_vector`, secondaries `start-powered-off` if the ROM releases them.
+   RISC-V: a hart array per cluster with `cpu-type`, `num-harts`, `hartid-base`,
+   `resetvec` = `boot.reset_vector`.
+3. Interrupt controller and CPU wiring. Arm: timer PPIs, maintenance IRQ, IRQ/FIQ/VIRQ/VFIQ.
+   RISC-V: PLIC/APLIC contexts per hart, ACLINT/CLINT (machine timer + software interrupt)
+   at the spec's timer peripheral.
 4. Every `strategy: reuse` peripheral: instantiate its `qemu_model`, set props
    (e.g. `serial-mm` `regshift`), map MMIO, connect IRQs. Console UART gets `serial_hd(0)`
    (`qdev_prop_set_chr(dev, "chardev", serial_hd(i))`) in the order of `run.yaml` serials.

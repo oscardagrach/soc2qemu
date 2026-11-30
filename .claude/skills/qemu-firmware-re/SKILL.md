@@ -12,11 +12,14 @@ fw:<blob>@<addr>`) or `socs/<soc>/notes/fw-<topic>.md`.
 ## Triage without Ghidra first
 - `file`, `binwalk <blob>` (embedded images, FIT/uImage headers, compression), `strings -n 8`
   (version banners, milestone text for run.yaml, peripheral names, asserts with file names).
-- ELF: `arm-none-eabi-readelf -lS` gives load addresses directly.
+- ELF: `readelf -lS` (or `llvm-readelf`) gives load addresses directly.
 - Raw images: find the load base. Cortex-M: word 0 = initial SP, word 1 = reset handler
   (odd, Thumb), so the vector table reveals the flash base. A-profile: absolute pointers
   in literal pools cluster around the load base; U-Boot/SPL headers and `CONFIG_SPL_TEXT_BASE`
   in the BSP defconfig give it too. Boot ROMs are usually at 0x0 or 0xffff0000-ish; check the TRM.
+  RISC-V: there is no vector table at reset; execution starts at the reset vector (`resetvec`,
+  from the TRM or BSP), and early code sets `mtvec` (trap vector; vectored mode when bit 0 is
+  set) and `sp`/`gp` - absolute addresses loaded with `lui`/`auipc` there reveal the load base.
 
 ## Ghidra MCP
 1. Load the Ghidra tools: `ToolSearch` with `+ghidra`. Then `list_instances` /
@@ -26,7 +29,8 @@ fw:<blob>@<addr>`) or `socs/<soc>/notes/fw-<topic>.md`.
    memory, rename, set image base). Load groups with `load_tool_group`.
 2. `import_file` with the right language for raw blobs:
    Cortex-M `ARM:LE:32:Cortex`, AArch32 A-profile `ARM:LE:32:v8` (or `v7`),
-   AArch64 `AARCH64:LE:64:v8A`. Then rebase the program to the load address found above
+   AArch64 `AARCH64:LE:64:v8A`, RISC-V `RISCV:LE:32:default` / `RISCV:LE:64:default` (the ids in
+   `/opt/ghidra/Ghidra/Processors/RISCV/data/languages/riscv.ldefs`). Then rebase the program to the load address found above
    (search tools for "image base" / "memory block") before trusting any addresses.
 3. Add MMIO memory blocks (volatile, uninitialized) for the peripheral windows from the
    spec so references resolve and decompiled code shows `*(volatile uint *)0x...`.
@@ -43,8 +47,10 @@ fw:<blob>@<addr>`) or `socs/<soc>/notes/fw-<topic>.md`.
   registers need storage vs behaviour.
 - **Boot flow**: which media the ROM tries (strap/fuse reads deciding order), where it loads
   the next stage, header/magic it checks, signature check entry points, the jump address.
-- **Interrupts**: vector table (M-profile) or GIC setup writes (enabled SPI numbers).
-- **Identity checks**: reads of MIDR/chip-ID registers and the values compared against -
+- **Interrupts**: vector table (M-profile) or GIC setup writes (enabled SPI numbers); RISC-V:
+  `mtvec` setup, PLIC enable/priority writes, or `csrw`/`csrr` to vendor CSRs (custom interrupt
+  controllers such as Hazard3's Xh3irq live there).
+- **Identity checks**: reads of MIDR (RISC-V: `mvendorid`/`marchid`/`mimpid`/`misa`)/chip-ID registers and the values compared against -
   the model must return them.
 
 ## Output

@@ -139,7 +139,9 @@ def main() -> int:
             "tree": str(KIT / "worktrees" / a.soc),
             "branch": f"soc/{a.soc}",
             "libafl_compatible": base.get("QEMU_BASE") == "libafl",
-            "binary": run_cfg.get("qemu_binary", "qemu-system-aarch64"),
+            "arch": base.get("QEMU_ARCH", "arm"),
+            "binary": run_cfg.get("qemu_binary", {"riscv32": "qemu-system-riscv32", "riscv64": "qemu-system-riscv64"}
+                                  .get(base.get("QEMU_ARCH", "arm"), "qemu-system-aarch64")),
             "machine": run_cfg.get("machine"),
             "args": run_cfg.get("args", []),
             "last_cmdline": cmdline,

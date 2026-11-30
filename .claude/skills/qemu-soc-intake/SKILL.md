@@ -30,11 +30,16 @@ chapter (lock bits), reset values of registers firmware polls. Cite `trm:<file>:
 
 **bsp** - grep for the SoC's base addresses and register names:
 - U-Boot: `arch/arm/mach-*/`, `arch/arm/include/asm/arch-*/` (hardware.h, cpu.h, grf/cru
-  structs), `drivers/ram/` (DDR init polls), `configs/*_defconfig` (SPL text base, console).
+  structs), RISC-V `arch/riscv/cpu/<soc>/`, `drivers/ram/` (DDR init polls),
+  `configs/*_defconfig` (SPL text base, console).
 - Linux: `drivers/clk/<vendor>/`, the DTS, `drivers/soc/<vendor>/`.
 - TF-A: `plat/<vendor>/<soc>/include/platform_def.h` (gold: memory map, GIC, UART, PSCI).
+- OpenSBI (RISC-V): `platform/generic/<vendor>/` and the DTS it uses (CLINT/ACLINT, PLIC,
+  hart count, UART); Zephyr `soc/<vendor>/` + `dts/riscv/<vendor>/` for RISC-V MCUs.
 - Vendor HAL (MCUs): CMSIS device header `<soc>.h` gives every peripheral base, IRQ number
   (`IRQn_Type`), and register struct - for Cortex-M this is usually the best single source.
+  RISC-V MCU SDKs have the same kind of header; the CPU core's own manual (CSRs, custom
+  extensions, interrupt controller) is a separate source from the SoC TRM.
 Cite `bsp:<path>:<line>`.
 
 **firmware** - use skill `qemu-firmware-re`. Gives reset vector, load addresses, MMIO

@@ -5,18 +5,27 @@ soc:
   name: __SOC__
   vendor: ""
   family: ""
-  profile: ""          # a (Cortex-A) | m (Cortex-M) | r (Cortex-R) | mixed
-  qemu_binary: qemu-system-aarch64   # runs 32-bit Arm boards too
+  arch: __ARCH__        # arm | riscv32 | riscv64 (scripts/new-soc.sh --arch; picks the QEMU target)
+  profile: ""          # Arm: a (Cortex-A) | m (Cortex-M) | r (Cortex-R) | mixed. RISC-V: mcu (M-mode only, no MMU) | app (S-mode, MMU, OpenSBI/Linux)
+  qemu_binary: __QEMU_BINARY__
   board_name: __SOC__-board
   src: []
 
 cpus: []
 #  - {cluster: 0, type: cortex-a53, count: 4, rvbar: 0x0, has_el3: true, has_el2: true, src: [...]}
 #  - {cluster: mcu, type: cortex-m4, count: 1, init_svtor: 0x0, cpuclk_hz: 64000000, src: [...]}
+#  - {cluster: 0, type: thead-c906, count: 1, hartid_base: 0, resetvec: 0x80000000,
+#     isa: "rv64imafdc_zicsr_zifencei", priv: [m, s, u], src: [...]}
+#  type is the QEMU CPU model name (Arm: target/arm, RISC-V: target/riscv). No model fits:
+#  name the real core and add `strategy: new` (a new CPU model in target/<arch>/) or use the
+#  closest model with `substitute_for: <real core>`, and record why in STATUS.md.
 
 interrupt_controller: {}
-#  type: gicv3 | gic400 | nvic | other
-#  dist_base: 0x0, redist_base: 0x0, cpu_if_base: 0x0, num_irqs: 0, src: [...]
+#  type: gicv3 | gic400 | nvic | plic | aplic | clic | xh3irq | other
+#  Arm GIC:  dist_base: 0x0, redist_base: 0x0, cpu_if_base: 0x0, num_irqs: 0, src: [...]
+#  RISC-V:   base: 0x0, num_sources: 0, num_priorities: 0, contexts: "MS" (PLIC hart config), src: [...]
+#            The machine timer/software interrupts (CLINT/ACLINT, riscv,machine-timer) are
+#            peripherals with class timer, not the interrupt controller.
 
 memory: []
 #  - {name: bootrom, kind: rom, base: 0x0, size: 0x10000, src: [...]}
@@ -29,7 +38,7 @@ peripherals: []
 #    compatible: [snps,dw-apb-uart]
 #    base: 0x0
 #    size: 0x1000
-#    irqs: [{line: 0, type: spi, num: 5, trigger: level}]   # num = SPI number as written in the DTS (GIC_SPI 5 = INTID 37); NVIC: external IRQ number
+#    irqs: [{line: 0, type: spi, num: 5, trigger: level}]   # num = SPI number as written in the DTS (GIC_SPI 5 = INTID 37); NVIC: external IRQ number; PLIC/xh3irq: source number
 #    clocks: []
 #    strategy: reuse | new | stub        # reuse an existing QEMU model, write a new one, or create_unimplemented_device
 #    qemu_model: serial-mm               # for reuse: QOM type name verified in the tree

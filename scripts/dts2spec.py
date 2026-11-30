@@ -9,10 +9,10 @@
     scripts/dts2spec.py <file.dts|file.dtb> [-I include_dir ...] [-o out.yaml] [--src-id NAME]
 
 Kernel-style DTS files with #include are run through cpp first (pass -I for the kernel's
-include/ and arch/arm64/boot/dts/<vendor>/). Everything is normalized through dtc, so labels,
+include/ and arch/<arch>/boot/dts/<vendor>/). Everything is normalized through dtc, so labels,
 macros and overlays are resolved before parsing. Output follows spec/soc.yaml's shape:
 cpus, interrupt_controller, memory, peripherals (with absolute addresses after `ranges`
-translation, GIC SPI numbers, clock providers, and a reuse suggestion from
+translation, GIC SPI / PLIC source numbers, clock providers, and a reuse suggestion from
 reference/compat-map.yaml). Facts carry src: dts:<file>:<node path>.
 """
 import argparse
@@ -47,7 +47,9 @@ def to_normalized_dts(path: Path, includes: list[str]) -> str:
 
 # ---------- tiny parser for dtc's normalized output ----------
 
-TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|<[^>]*>|\[[^\]]*\]|[{};=,]|[^\s{};=,]+')
+# Bare tokens may contain commas (property names like riscv,isa or linux,phandle); a comma
+# between values is matched on its own by the [{};=,] alternative first.
+TOKEN = re.compile(r'"(?:[^"\\]|\\.)*"|<[^>]*>|\[[^\]]*\]|[{};=,]|[^\s{};=][^\s{};=]*')
 
 
 class Node:
@@ -180,6 +182,15 @@ def irq_parent(node: Node, by_phandle: dict) -> Node | None:
     return None
 
 
+def parent_label(p: Node | None) -> str | None:
+    """Interrupt parent name; a per-hart RISC-V cpu-intc is named after its CPU (cpu@0/interrupt-controller)."""
+    if p is None:
+        return None
+    if p.parent is not None and p.parent.name.startswith("cpu@"):
+        return f"{p.parent.name}/{p.name}"
+    return p.name
+
+
 def decode_irqs(node: Node, by_phandle: dict) -> list[dict]:
     out = []
     specs: list[tuple[Node | None, list[int]]] = []
@@ -198,7 +209,7 @@ def decode_irqs(node: Node, by_phandle: dict) -> list[dict]:
         specs += [(p, c[k:k + nc]) for k in range(0, len(c), nc)]
     names = node.strings("interrupt-names")
     for idx, (p, spec) in enumerate(specs):
-        e = {"line": idx, "parent": p.name if p else None, "spec": [hex(x) for x in spec]}
+        e = {"line": idx, "parent": parent_label(p), "spec": [hex(x) for x in spec]}
         compat = " ".join(p.strings("compatible")) if p else ""
         if "gic" in compat and len(spec) >= 3:
             e["type"] = {0: "spi", 1: "ppi"}.get(spec[0], f"type{spec[0]}")
@@ -247,6 +258,36 @@ def guess_class(node: Node) -> str:
     return "other"
 
 
+def intc_type(compat: list[str]) -> str | None:
+    """Kind of interrupt controller from its compatibles (order matters: 'aplic' contains 'plic')."""
+    hay = " ".join(compat)
+    if "gic" in hay:
+        return "gicv3" if "v3" in hay else ("gic400" if "400" in hay else "gicv2")
+    for kind, rx in (("nvic", r"nvic"), ("aplic", r"aplic"), ("imsic", r"imsic"), ("clic", r"\bclic|,clic"),
+                     ("plic", r"plic"), ("xh3irq", r"hazard3-intc")):
+        if re.search(rx, hay):
+            return kind
+    return None
+
+
+def cpu_group(c: Node) -> tuple[str, dict]:
+    compat = c.strings("compatible") or ["unknown"]
+    riscv = "riscv" in compat or "riscv,isa" in c.props or "riscv,isa-base" in c.props
+    if not riscv:
+        return compat[0].split(",")[-1], {"arch": "arm"}
+    named = [x for x in compat if x != "riscv"]
+    isa = (c.strings("riscv,isa") or [""])[0]
+    if not isa and "riscv,isa-base" in c.props:
+        exts = [e for e in c.strings("riscv,isa-extensions") if len(e) > 1]
+        base = c.strings("riscv,isa-base")[0]
+        single = "".join(e for e in c.strings("riscv,isa-extensions") if len(e) == 1 and e not in base[4:])
+        isa = "_".join([base + single, *exts])
+    info = {"arch": "riscv", "isa": isa}
+    if "mmu-type" in c.props:
+        info["mmu_type"] = c.strings("mmu-type")[0]
+    return (named[0].split(",")[-1] if named else "riscv"), info
+
+
 def build_spec(root: Node, src_id: str, compat_map: dict) -> dict:
     by_phandle = {n.u32("phandle"): n for n in root.walk() if "phandle" in n.props}
     for n in root.walk():
@@ -264,11 +305,14 @@ def build_spec(root: Node, src_id: str, compat_map: dict) -> dict:
         groups: dict[str, dict] = {}
         for c in cpus.walk():
             if c.strings("device_type") == ["cpu"] or c.name.startswith("cpu@"):
-                t = (c.strings("compatible") or ["unknown"])[0].split(",")[-1]
-                g = groups.setdefault(t, {"type": t, "count": 0, "mpidr": [], "enable_method": None, "src": src(c)})
+                t, info = cpu_group(c)
+                g = groups.setdefault(t, {"type": t, **info, "count": 0, "src": src(c)})
                 g["count"] += 1
-                g["mpidr"].append(hex(join(c.cells("reg"))))
-                g["enable_method"] = (c.strings("enable-method") or [None])[0]
+                if info["arch"] == "riscv":
+                    g.setdefault("hartid", []).append(join(c.cells("reg")) if "reg" in c.props else None)
+                else:
+                    g.setdefault("mpidr", []).append(hex(join(c.cells("reg"))))
+                    g["enable_method"] = (c.strings("enable-method") or [None])[0]
         spec["cpus"] = list(groups.values())
     psci = next((n for n in root.walk() if any("psci" in s for s in n.strings("compatible"))), None)
     if psci:
@@ -289,17 +333,26 @@ def build_spec(root: Node, src_id: str, compat_map: dict) -> dict:
                 spec["memory"].append({"name": n.name, "kind": "reserved", "base": a, "size": s,
                                        "no_map": "no-map" in n.props, "src": src(n)})
             continue
-        if "interrupt-controller" in n.props and any("gic" in s for s in compat) and not spec["interrupt_controller"]:
+        kind = intc_type(compat) if "interrupt-controller" in n.props else None
+        if kind:
             r = regs(n)
-            v3 = any("v3" in s for s in compat)
-            spec["interrupt_controller"] = {
-                "type": "gicv3" if v3 else ("gic400" if any("400" in s for s in compat) else "gicv2"),
-                "compatible": compat,
-                "regions": [{"base": a, "size": s} for a, s in r],
-                **({"dist_base": r[0][0], "redist_base": r[1][0]} if v3 and len(r) >= 2 else {}),
-                **({"dist_base": r[0][0], "cpu_if_base": r[1][0]} if not v3 and len(r) >= 2 else {}),
-                "src": src(n),
-            }
+            ic = {"type": kind, "compatible": compat, "regions": [{"base": a, "size": s} for a, s in r], "src": src(n)}
+            if kind == "gicv3" and len(r) >= 2:
+                ic |= {"dist_base": r[0][0], "redist_base": r[1][0]}
+            elif kind in ("gicv2", "gic400") and len(r) >= 2:
+                ic |= {"dist_base": r[0][0], "cpu_if_base": r[1][0]}
+            elif r:
+                ic["base"] = r[0][0]
+            if "riscv,ndev" in n.props:
+                ic["num_sources"] = n.u32("riscv,ndev")
+            if "interrupts-extended" in n.props:  # PLIC/APLIC: one (hart-intc, cause) pair per context
+                ic["contexts"] = [{"parent": e["parent"], "cause": e.get("num")} for e in decode_irqs(n, by_phandle)]
+            if not r:
+                ic["notes"] = "no reg: controlled through CPU registers (CSRs/system registers)"
+            if spec["interrupt_controller"]:
+                spec["interrupt_controller"].setdefault("others", []).append(ic)
+            else:
+                spec["interrupt_controller"] = ic
             continue
         r = regs(n)
         if not r:

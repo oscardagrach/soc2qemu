@@ -1,6 +1,6 @@
 # QEMU conventions for SoC ports
 
-Checked against upstream QEMU 11.1.50 (master, 2026-10-16). QEMU's internal APIs churn every
+Checked against upstream QEMU 11.1.50 (master, 2026-10-16; RISC-V parts 2026-11-30). QEMU's internal APIs churn every
 release. **The tree in `worktrees/<soc>` is the authority, not this file.** Before writing a
 file, open the reference file listed below and copy its current idioms (includes, class_init
 signature, property arrays, reset). If this document disagrees with the tree, follow the tree
@@ -39,8 +39,12 @@ Each SoC records its base in `socs/<soc>/qemu-base.env`:
 | Simple peripheral with register file, reset, vmstate, trace | `hw/misc/max78000_gcr.c` | 2025, current idioms |
 | qtest for a peripheral | `tests/qtest/stm32l4x5_*-test.c`, `tests/qtest/npcm7xx_*-test.c` | |
 | Functional (boot) test | `tests/functional/arm/test_*.py`, `tests/functional/aarch64/` | |
+| Small modern RISC-V SoC (hart array + ACLINT + PLIC, OpenSBI/kernel boot) | `hw/riscv/cv1800b.c`, `hw/riscv/milkv_duo.c` | added 2026-10, ~300 lines, current idioms |
+| RISC-V MCU (RV32, M-mode, `-kernel` ELF) | `hw/riscv/opentitan.c` (Ibex), `hw/riscv/sifive_e.c` | memmap table, unimp fill, `riscv_load_kernel` |
+| RISC-V CPU model with vendor CSRs/extensions | `target/riscv/cpu.c` (`DEFINE_RISCV_CPU`, Ibex/T-Head entries), `target/riscv/tcg/th_csr.c` | `custom_csrs` list in the CPU def |
+| RISC-V functional test | `tests/functional/riscv32/`, `tests/functional/riscv64/` | |
 
-Find more recent examples: `git log --diff-filter=A --format='%cs %h %s' -- 'hw/arm/*.c' | head`.
+Find more recent examples: `git log --diff-filter=A --format='%cs %h %s' -- 'hw/arm/*.c' 'hw/riscv/*.c' | head`.
 
 ## Current idioms (verify in the reference file)
 
@@ -73,6 +77,12 @@ Find more recent examples: `git log --diff-filter=A --format='%cs %h %s' -- 'hw/
 
 ## Build integration
 
+- Board/SoC code lives in `hw/<arch>/` (`hw/arm/` or `hw/riscv/`), devices in the class
+  directories (`hw/char/`, `hw/misc/`, ...), which are shared by every target, so a device
+  model works for an Arm and a RISC-V machine alike.
+- `hw/riscv/meson.build` uses `riscv_ss.add(when: 'CONFIG_FOO_SOC', if_true: files(...))`;
+  `hw/riscv/Kconfig` board entries use `depends on RISCV32 || RISCV64` (or just one of them)
+  and `select` the device configs (`RISCV_ACLINT`, `SIFIVE_PLIC`, `UNIMP`, ...).
 - `hw/arm/meson.build` uses `arm_common_ss.add(when: 'CONFIG_FOO_SOC', if_true: files(...))`
   for boards; device directories use their own source sets (`system_ss.add(...)` in
   `hw/misc/meson.build` etc.). Mirror the neighbouring lines exactly.
@@ -114,6 +124,42 @@ Find more recent examples: `git log --diff-filter=A --format='%cs %h %s' -- 'hw/
 - Peripheral IRQs: `qdev_get_gpio_in(DEVICE(&s->armv7m), n)` with the NVIC external IRQ number.
 - Board loads the image with `armv7m_load_kernel(cpu, machine->kernel_filename, base, size)`.
 
+## RISC-V specifics
+
+Checked against upstream 2026-11-30 (`hw/riscv/cv1800b.c`, `riscv_hart.c`, `target/riscv/`).
+
+- Binary: `qemu-system-riscv32` for RV32 SoCs, `qemu-system-riscv64` for RV64
+  (`scripts/new-soc.sh --arch`). `qemu-system-riscv64` can also run RV32 boards, but
+  libafl_qemu's `riscv32` feature uses the riscv32 target, so RV32 ports use riscv32.
+- CPUs: a `TYPE_RISCV_HART_ARRAY` child per cluster with props `cpu-type`
+  (`TYPE_RISCV_CPU_THEAD_C906` etc., i.e. `RISCV_CPU_TYPE_NAME("thead-c906")`), `num-harts`,
+  `hartid-base`, `resetvec` (reset PC). Available models: `target/riscv/cpu-qom.h`.
+- No exact CPU model? For a standard core, use the closest model with the same ISA
+  extensions and record it in STATUS.md. If the firmware uses vendor CSRs or custom
+  instructions, add a CPU model: a `DEFINE_RISCV_CPU(...)` entry in `target/riscv/cpu.c`
+  (copy the Ibex entry for an RV32 M-mode core: `misa_ext`, `priv_spec`, `cfg.ext_*`), with
+  vendor CSRs in a `custom_csrs` list (pattern: `target/riscv/tcg/th_csr.c`, `th_csr_list`) and
+  custom instructions in a `.decode` file (pattern: `xthead.decode`, `xlrbr.decode`).
+- Interrupts: the PLIC is `sifive_plic_create(sysmem, base, hart_config, num_harts,
+  hartid_base, num_sources, num_priorities, priority_base, pending_base, enable_base,
+  enable_stride, context_base, context_stride, aperture_size)`; hart config from
+  `riscv_plic_hart_config_string(num_harts)`. `num_sources` is the DTS `riscv,ndev` + 1 (source
+  0 is reserved). Device IRQs: `qdev_get_gpio_in(DEVICE(s->plic), source)`.
+- Machine timer and software interrupts: `riscv_aclint_swi_create()` and
+  `riscv_aclint_mtimer_create()` (a SiFive CLINT is SWI at +0 and MTIMER at +0x4000,
+  `RISCV_ACLINT_SWI_SIZE`). The mtimer frequency is the DTS `timebase-frequency`.
+- Interrupt controllers that are not memory-mapped (CSR-based, e.g. Hazard3 Xh3irq) belong to
+  the CPU model's custom CSRs; they drive the hart's standard machine external interrupt
+  (`mip.MEIP`), so the trap CSRs stay standard.
+- Machines register with a plain `TypeInfo` (`.parent = TYPE_MACHINE`, name
+  `MACHINE_TYPE_NAME("foo")`), as `milkv_duo.c` and `sifive_e.c` do.
+- Boot helpers (`hw/riscv/boot.h`): `riscv_find_and_load_firmware()` (OpenSBI by default for
+  S-mode SoCs, `-bios`), `riscv_load_kernel()`, `riscv_load_fdt()`,
+  `riscv_setup_rom_reset_vec()`. MCU boards just call `riscv_load_kernel()` for a `-kernel` ELF
+  (`sifive_e.c`, `opentitan.c`).
+- `info registers` prints the PC as ` pc       <hex>`; trap state is in `mcause`/`mepc`/`mtval`
+  (`-d int` logs every trap with its cause).
+
 ## Boot modes (pick per spec `boot.entry_mode`)
 
 - **bootrom-image**: model the boot ROM as a ROM region; `-bios` loads the dumped ROM there
@@ -124,7 +170,11 @@ Find more recent examples: `git log --diff-filter=A --format='%cs %h %s' -- 'hw/
   Often the fastest path when the ROM is unavailable or does crypto.
 - **kernel**: `arm_load_kernel()` with `struct arm_boot_info` (`loader_start` = DRAM base,
   `ram_size`, `psci_conduit`, `modify_dtb` to patch the DTB). Fastest path to a Linux shell.
-- **elf**: bare-metal / RTOS ELF via `-kernel` (Cortex-M: `armv7m_load_kernel`).
+- **elf**: bare-metal / RTOS ELF via `-kernel` (Cortex-M: `armv7m_load_kernel`; RISC-V:
+  `riscv_load_kernel`).
+- RISC-V **firmware**/**kernel**: OpenSBI (`-bios`, default `opensbi-riscv{32,64}-generic-fw_dynamic.bin`)
+  then U-Boot or Linux; the board passes the DTB address to OpenSBI in `a1`
+  (`riscv_setup_rom_reset_vec`).
 
 ## Stub strategy
 

@@ -40,7 +40,9 @@ HEX_RE = re.compile(r"0x[0-9a-fA-F]+")
 PC_RES = [
     re.compile(r"\bPC=([0-9a-fA-F]{8,16})\b"),   # AArch64
     re.compile(r"\bR15=([0-9a-fA-F]{8})\b"),     # AArch32 / M-profile
+    re.compile(r"^\s*pc\s+([0-9a-fA-F]{8,16})\s*$"),  # RISC-V (" pc       80000000")
 ]
+DEFAULT_BINARY = {"arm": "qemu-system-aarch64", "riscv32": "qemu-system-riscv32", "riscv64": "qemu-system-riscv64"}
 
 
 def load_run_config(soc_dir: Path) -> dict:
@@ -59,9 +61,11 @@ def find_qemu(soc: str, cfg: dict, override: str | None) -> str:
     q = cfg.get("qemu", "auto")
     if q != "auto":
         return os.path.expandvars(q)
-    binary = cfg.get("qemu_binary", "qemu-system-aarch64")
     base_env = KIT / "socs" / soc / "qemu-base.env"
-    libafl = base_env.exists() and "QEMU_BASE=libafl" in base_env.read_text().splitlines()
+    env_lines = base_env.read_text().splitlines() if base_env.exists() else []
+    libafl = "QEMU_BASE=libafl" in env_lines
+    arch = next((l.split("=", 1)[1] for l in env_lines if l.startswith("QEMU_ARCH=")), "arm")
+    binary = cfg.get("qemu_binary", DEFAULT_BINARY.get(arch, "qemu-system-aarch64"))
     path = KIT / "worktrees" / soc / ("build-kit" if libafl else "build") / binary
     if not path.exists():
         sys.exit(f"error: {path} not built (scripts/build.sh {soc})")
