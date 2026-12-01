@@ -75,7 +75,7 @@ for (let it = 1; it <= maxIterations; it++) {
 2. scripts/bringup-run.py ${soc} --label iter${it}
 3. Diagnose the summary per the skill and return up to ${maxBlockers} independent blockers (different devices/causes), most important first.
 ${prev ? `4. Append the entry for the previous iteration to ${W}/bringup/LOG.md: ${JSON.stringify(prev)} plus this run's result.` : ''}
-If this run made progress over the best so far (${JSON.stringify(best)} = [milestones, serial bytes]), commit in ${T} ("${soc}: bring-up iter ${it}").
+If this run made progress over the best so far (${JSON.stringify(best)} = [milestones, serial bytes]), commit any changes in ${T} ("${soc}: bring-up iter ${it}"; no empty commits - a fix that lives only in ${W}/run.yaml goes in LOG.md instead).
 Known blocker history (key -> fixes already tried, do not repeat them): ${JSON.stringify(attempts)}`,
     { label: `run:${it}`, phase: 'Run', schema: RUN },
   )
@@ -83,11 +83,13 @@ Known blocker history (key -> fixes already tried, do not repeat them): ${JSON.s
   last = r
   const prog = [r.milestones, r.serialBytes]
   log(`iter ${it}: run ${r.run} ${r.outcome}, milestones ${r.milestones}, last ${r.lastMilestone || '-'}, ${r.blockers.length} blockers`)
+  const improved = better(prog, best)
+  if (improved) best = prog
   if (r.outcome === 'success') {
     history.push({ it, run: r.run, outcome: r.outcome })
     break
   }
-  if (better(prog, best)) { best = prog; stale = 0 } else { stale++ }
+  if (improved) stale = 0; else stale++
   if (stale >= patience) {
     log(`no progress for ${stale} iterations, stopping`)
     break
@@ -131,7 +133,7 @@ phase('Wrap-up')
 const wrap = await agent(
   `${PRE}\nBring-up ${reached ? 'reached the last milestone' : 'stopped before the last milestone'}. Last run: ${JSON.stringify(last)}. History: ${JSON.stringify(history)}. Attempts per blocker: ${JSON.stringify(attempts)}.
 Append the final iteration to ${W}/bringup/LOG.md and update the bring-up line and boot milestones in ${W}/STATUS.md.
-${reached ? `Commit in ${T} ("${soc}: boots to final milestone").` : `Under "blocked on a human" write one precise question per open blocker (what is needed, everything tried, which document/dump/measurement from real hardware would answer it). Commit uncommitted changes in ${T} only if they build.`}
+${reached ? `Commit any uncommitted changes in ${T} ("${soc}: boots to final milestone"; skip if there are none).` : `Under "blocked on a human" write one precise question per open blocker (what is needed, everything tried, which document/dump/measurement from real hardware would answer it). Commit uncommitted changes in ${T} only if they build.`}
 Return the questions (empty if none).`,
   { label: 'wrap-up', phase: 'Wrap-up', schema: { type: 'object', properties: { questions: { type: 'array', items: { type: 'string' } } }, required: ['questions'] } },
 )

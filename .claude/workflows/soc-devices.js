@@ -124,7 +124,7 @@ phase('Integrate')
 const integ = await agent(
   `${PRE}\nIntegrate these device models into the SoC in ${HW} (replace each TODO(soc-devices) placeholder; keep stubs for anything that failed): ${JSON.stringify(models)}.
 For a new CPU model, switch the SoC's cpu-type to it and wire the interrupt lines its result describes.
-Make sure the SoC Kconfig selects every new device config. Then: scripts/build.sh ${soc} until BUILD OK; build and run any qtests these models added (see qemu-device-model skill);
+Make sure the SoC Kconfig selects every new device config. Then: scripts/build.sh ${soc} until BUILD OK; then, now that the devices are wired, add a qtest for each new device with testable behaviour (reset values, status bits the firmware polls, atomic aliases if any) per the qemu-device-model skill, and build and run them;
 run scripts/bringup-run.py ${soc} --label devices and compare progress with the previous run in ${W}/bringup/runs/.
 Commit in ${T} ("${soc}: add device models"), and update ${W}/STATUS.md (devices: done, or what is missing).`,
   {

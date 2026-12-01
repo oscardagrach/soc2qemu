@@ -163,7 +163,7 @@ Checked against upstream 2026-11-30 (`hw/riscv/cv1800b.c`, `riscv_hart.c`, `targ
 ## Boot modes (pick per spec `boot.entry_mode`)
 
 - **bootrom-image**: model the boot ROM as a ROM region; `-bios` loads the dumped ROM there
-  (`load_image_mr`); CPUs reset to the ROM address (`rvbar` / `init-svtor`). Boot media
+  (`load_image_mr`); CPUs reset to the ROM address (`rvbar` / `init-svtor`; RISC-V `resetvec`). Boot media
   (SPI-NOR, eMMC, SD) must then be modeled well enough for the ROM to load the next stage.
 - **firmware**: skip the ROM; load the first mutable stage (SPL/TF-A BL2) directly into SRAM
   with `-device loader,file=...,addr=...` or a board `-bios` hook, and set the CPU entry.

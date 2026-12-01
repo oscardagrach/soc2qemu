@@ -8,6 +8,9 @@ intake: todo | scaffold: todo | devices: todo | bringup: todo
 ## inputs
 (intake fills this in: what was provided, what it was classified as)
 
+## decisions
+(every phase: choices made instead of asking, each with its reason)
+
 ## boot milestones
 (bringup fills this in: last milestone reached, run number)
 

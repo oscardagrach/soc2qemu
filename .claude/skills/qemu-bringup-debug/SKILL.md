@@ -16,7 +16,7 @@ bytes]; compare with the previous run. Log each iteration in `socs/<soc>/bringup
    (qemu.log passed `max_log_mb`: usually a runaway guest, e.g. a bad sp pushing through a stub
    window; `unimp_last` and `pc_hotspots` show where, `log_truncated` counts what was not itemized).
 2. `pc_hotspots`: `spinning: true` with a small `hot_range` is a polling loop.
-   `hot_disasm` shows the loop: find the load (`ldr`) whose address the loop compares -
+   `hot_disasm` shows the loop: find the load (`ldr`; RISC-V `lw`) whose address the loop compares -
    that MMIO register + bit is the blocker. If the address comes from a literal pool or a
    base register, compute it from the disassembly or use `qemu-firmware-re`.
    PC at a `wfi`/`wfe` = waiting for an interrupt (timer or device IRQ not wired/firing).

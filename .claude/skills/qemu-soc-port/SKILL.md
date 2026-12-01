@@ -15,7 +15,7 @@ below are relative to it. Read `CLAUDE.md` there if it isn't loaded.
 - `socs/<soc>/` - workspace: `inputs/` (untrusted user material), `intake/`, `spec/soc.yaml`
   (canonical SoC description), `run.yaml` (how to boot), `bringup/` (runs + LOG.md),
   `STATUS.md` (single source of truth for progress).
-- `worktrees/<soc>/` - QEMU git worktree on branch `soc/<soc>`, build in `build/`.
+- `worktrees/<soc>/` - QEMU git worktree on branch `soc/<soc>`, build in `build/` (`build-kit/` on the libafl base).
 
 Always read `socs/<soc>/STATUS.md` first and resume from the first phase not marked done.
 
@@ -46,7 +46,7 @@ After bring-up, `scripts/fuzz-profile.py <soc>` exports `socs/<soc>/fuzz/profile
   human" with what was tried, then keep working on anything not blocked by it.
 - Never edit `qemu-src/` directly. Never push branches.
 - Commit to the `soc/<soc>` branch in the worktree at the end of each phase
-  (`git -C worktrees/<soc> commit`), message `<soc>: <phase>: <summary>`.
+  (`git -C worktrees/<soc> commit`), message `<soc>: <summary>` (e.g. `<soc>: scaffold SoC and board`).
 
 ## Reporting
 At the end, report: phase reached, last milestone and run number, number of peripherals
