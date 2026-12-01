@@ -22,10 +22,19 @@ bytes]; compare with the previous run. Log each iteration in `socs/<soc>/bringup
    PC at a `wfi`/`wfe` = waiting for an interrupt (timer or device IRQ not wired/firing).
    PC in an exception vector or a `b .` = crashed: rerun with `log_flags: unimp,guest_errors,int`
    to get the exception class, faulting address (FAR) and PC.
-3. `unimp_last`: the most recent distinct unimplemented accesses, usually the blocker
+3. `unimp_unlisted`: accesses to a catch-all window or a region no spec peripheral covers. The
+   firmware uses a block intake missed: add it to the spec (with provenance) and model or stub it.
+   `unimp_last`: the most recent distinct unimplemented accesses, usually the blocker
    when the PC is spinning nearby. `unimp_by_device`: what to model next by volume.
 4. `log_messages`: guest errors (bad access sizes, writes to RO, unassigned accesses).
 5. `serial_tail`: the last message often names the subsystem (DDR, clock, MMC, PMIC...).
+
+## Before calling bring-up done
+Reaching the last milestone is not enough. In the final run, `unimp_unlisted` must be empty, and
+every distinct read from a stub (`unimp_accesses` with `rw: read`) needs a reason the value 0 is
+correct, from the code that reads it: read-modify-write whose result doesn't depend on it, an
+error/status check where 0 means OK, or a register only logged. A read whose value feeds a
+decision (poll, branch, computed delay or frequency) needs a model, even if boot got through.
 
 ## Common blockers and smallest fixes
 | Symptom | Usual cause | Smallest fix |

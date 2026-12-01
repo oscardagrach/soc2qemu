@@ -64,6 +64,7 @@ const PLAN = {
 const better = (a, b) => !b || a[0] > b[0] || (a[0] === b[0] && a[1] > b[1])
 const history = []      // per iteration: run result + fixes applied
 const attempts = {}     // blocker key -> list of fixes tried
+const audits = []        // post-success audits of stub reads and unlisted accesses
 let best = null, stale = 0, last = null
 
 for (let it = 1; it <= maxIterations; it++) {
@@ -86,11 +87,34 @@ Known blocker history (key -> fixes already tried, do not repeat them): ${JSON.s
   const improved = better(prog, best)
   if (improved) best = prog
   if (r.outcome === 'success') {
-    history.push({ it, run: r.run, outcome: r.outcome })
-    break
+    // The last milestone alone can hide stub reads that only work by luck and blocks intake missed.
+    const audit = await agent(
+      `${PRE}\n${DEBUG}\nRun ${r.run} reached the last milestone. Do the skill's "Before calling bring-up done" audit on ${W}/bringup/runs/${r.run}/summary.json:
+every unimp_unlisted entry, and every distinct stub read in unimp_accesses (find the code that reads it: disassembly near the access, BSP/SDK source, qemu-firmware-re).
+Read-only. Return each item that needs a model as a blocker (key, device, evidence, hypothesis), and the harmless ones with their reason.`,
+      {
+        label: `audit:${it}`, phase: 'Run',
+        schema: {
+          type: 'object',
+          properties: {
+            blockers: RUN.properties.blockers,
+            harmless: { type: 'array', items: { type: 'object', properties: { access: { type: 'string' }, reason: { type: 'string' } }, required: ['access', 'reason'] } },
+          },
+          required: ['blockers', 'harmless'],
+        },
+      },
+    )
+    audits.push({ run: r.run, ...(audit || { blockers: [], harmless: [], failed: true }) })
+    const open = (audit && audit.blockers || []).filter(b => !(attempts[b.key] || []).length)
+    if (!open.length || it === maxIterations) {
+      history.push({ it, run: r.run, outcome: r.outcome, audit: audit ? `${audit.blockers.length} need models, ${audit.harmless.length} harmless` : 'failed' })
+      break
+    }
+    log(`audit: ${open.length} stub reads/unlisted blocks need models`)
+    r.blockers = open
   }
   if (improved) stale = 0; else stale++
-  if (stale >= patience) {
+  if (r.outcome !== 'success' && stale >= patience) {
     log(`no progress for ${stale} iterations, stopping`)
     break
   }
@@ -129,9 +153,10 @@ Every change cites its source in a short code comment. Verify with scripts/build
 }
 
 const reached = !!(last && last.outcome === 'success')
+const lastAudit = audits.length ? audits[audits.length - 1] : null
 phase('Wrap-up')
 const wrap = await agent(
-  `${PRE}\nBring-up ${reached ? 'reached the last milestone' : 'stopped before the last milestone'}. Last run: ${JSON.stringify(last)}. History: ${JSON.stringify(history)}. Attempts per blocker: ${JSON.stringify(attempts)}.
+  `${PRE}\nBring-up ${reached ? 'reached the last milestone' : 'stopped before the last milestone'}. Last run: ${JSON.stringify(last)}. Final audit of stub reads/unlisted accesses: ${JSON.stringify(lastAudit)} (record the harmless reasons and any open items in LOG.md and STATUS.md). History: ${JSON.stringify(history)}. Attempts per blocker: ${JSON.stringify(attempts)}.
 Append the final iteration to ${W}/bringup/LOG.md and update the bring-up line and boot milestones in ${W}/STATUS.md.
 ${reached ? `Commit any uncommitted changes in ${T} ("${soc}: boots to final milestone"; skip if there are none).` : `Under "blocked on a human" write one precise question per open blocker (what is needed, everything tried, which document/dump/measurement from real hardware would answer it). Commit uncommitted changes in ${T} only if they build.`}
 Return the questions (empty if none).`,
@@ -144,5 +169,6 @@ return {
   lastRun: last && last.run,
   lastMilestone: last && last.lastMilestone,
   best,
+  audit: lastAudit,
   questions: wrap ? wrap.questions : [],
 }

@@ -84,7 +84,7 @@ const MERGE = {
 phase('Merge')
 let merged = await agent(
   `${PRE}\nDo steps 3 and 4 (Merge, Gate). Partial specs: ${JSON.stringify(done)}. Also read any notes sources: ${JSON.stringify(sources.filter(s => s.kind === 'notes'))}.
-Write ${W}/spec/soc.yaml, ${W}/intake/conflicts.md, and fill ${W}/run.yaml (machine, qemu_binary, args for the boot images, milestones).
+Write ${W}/intake/address-map.yaml (every block the chip has, from the most complete source, per the skill) if no partial did, then ${W}/spec/soc.yaml (every address-map block covered by memory, peripherals, windows, or excluded with a reason), ${W}/intake/conflicts.md, and fill ${W}/run.yaml (machine, qemu_binary, args for the boot images, milestones).
 Run scripts/spec-check.py ${soc} and fix what you can. Return remaining errors and every gap (missing or low-confidence fact that matters for booting), naming which source ids could plausibly answer it.`,
   { label: 'merge', phase: 'Merge', schema: MERGE },
 )

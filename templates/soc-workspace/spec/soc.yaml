@@ -47,6 +47,15 @@ peripherals: []
 #    confidence: high
 #    src: []
 
+windows: []
+#  Catch-all unimplemented regions over whole bus windows, below the per-peripheral stubs, so
+#  accesses to unlisted registers log instead of faulting (scaffold maps them at priority -2000).
+#  - {name: apb, base: 0x40000000, size: 0x10000000, src: [...]}
+
+excluded: []
+#  Blocks in intake/address-map.yaml deliberately left unmapped (accesses fault), each with a reason.
+#  - {name: ppb, base: 0xe0000000, reason: "Cortex-M33 only; the RISC-V cores cannot reach it", src: [...]}
+
 boot:
   chain: []            # e.g. [bootrom, spl, uboot, linux] or [app]
   reset_vector: 0x0

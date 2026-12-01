@@ -10,8 +10,9 @@
 
 Errors (exit 1): overlapping regions, peripherals with no strategy, reuse models that don't
 exist in the SoC's QEMU tree, CPU models missing from target/<arch> (unless `strategy: new`),
-missing CPU/boot basics. Warnings: missing provenance, low
-confidence on boot-critical parts, shared IRQ numbers, unmapped console.
+missing CPU/boot basics, blocks in intake/address-map.yaml that no memory, peripheral or
+window covers and that are not listed under `excluded`. Warnings: missing provenance, low
+confidence on boot-critical parts, shared IRQ numbers, unmapped console, no address map.
 """
 import json
 import re
@@ -118,6 +119,37 @@ def main() -> int:
     for (a0, a1, an), (b0, b1, bn) in zip(regions, regions[1:]):
         if b0 < a1:
             errors.append(f"overlap: {an} [{a0:#x}-{a1:#x}) and {bn} [{b0:#x}-{b1:#x})")
+
+    # Completeness: every block in the chip's full address map must be mapped somehow, or be
+    # excluded on purpose. Catch-all windows overlap peripherals by design, so they only count here.
+    windows = []
+    for w in spec.get("windows") or []:
+        b, s = as_int(w.get("base")), as_int(w.get("size"))
+        if b is None or not s:
+            errors.append(f"window {w.get('name')}: base/size missing")
+        else:
+            windows.append((b, b + s))
+    excluded = spec.get("excluded") or []
+    for x in excluded:
+        if not x.get("reason"):
+            errors.append(f"excluded {x.get('name')}: no reason")
+    excl_names = {x.get("name") for x in excluded}
+    excl_bases = {as_int(x.get("base")) for x in excluded if x.get("base") is not None}
+    amap_path = KIT / "socs" / soc / "intake" / "address-map.yaml"
+    if amap_path.exists():
+        amap = yaml.safe_load(amap_path.read_text()) or []
+        amap = amap.get("blocks", []) if isinstance(amap, dict) else amap
+        covered = [(a, b) for a, b, _ in regions] + windows
+        for blk in amap:
+            b = as_int(blk.get("base"))
+            if b is None:
+                continue
+            if any(lo <= b < hi for lo, hi in covered) or blk.get("name") in excl_names or b in excl_bases:
+                continue
+            errors.append(f"address map block {blk.get('name')} at {b:#x} is not covered: add a memory, "
+                          f"peripheral or window entry, or list it under excluded with a reason")
+    else:
+        warnings.append("no intake/address-map.yaml: spec completeness against the chip's address map not checked")
 
     seen = {}
     for p in spec.get("peripherals", []):

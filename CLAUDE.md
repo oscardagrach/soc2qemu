@@ -29,7 +29,7 @@ contributions; local experiments are permitted).
 | `scripts/append-snippet.sh <file>` | locked, idempotent append to trace-events/meson.build/Kconfig |
 | `scripts/dts2spec.py <dts/dtb> [-I dir]` | DTS -> partial spec (ranges, IRQs, clocks, reuse candidates) |
 | `scripts/pdf2text.sh <soc> <pdf>` | TRM -> greppable text with page markers |
-| `scripts/spec-check.py <soc>` | validate spec (overlaps, strategies, models exist in tree) |
+| `scripts/spec-check.py <soc>` | validate spec (overlaps, strategies, models exist in tree, every block in `intake/address-map.yaml` covered or excluded) |
 | `scripts/fuzz-profile.py <soc>` | export `fuzz/profile.yaml` (address map, polled MMIO reads, snapshot candidates) for a fuzzing harness |
 | `scripts/bringup-run.py <soc> [--label x] [-- qemu args]` | boot once; milestones, stall detection, PC hotspots via QMP, unimp/guest-error triage -> `bringup/runs/NNN/summary.{json,md}` |
 

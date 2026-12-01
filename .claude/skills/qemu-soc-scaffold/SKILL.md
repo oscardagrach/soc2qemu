@@ -41,8 +41,8 @@ on the libafl base; RISC-V MCU: `hw/riscv/opentitan.c`) - open it before writing
 5. Every `strategy: new` peripheral: create a `create_unimplemented_device` placeholder now,
    tagged with a `/* TODO(soc-devices): <name> */` comment. The devices phase swaps it.
 6. Every `strategy: stub` peripheral: `create_unimplemented_device("<soc>.<name>", base, size)`.
-7. Catch-all: one unimplemented device over each whole peripheral window so unlisted
-   registers log instead of faulting. `create_unimplemented_device` maps at priority -1000,
+7. Catch-all: one unimplemented device per spec `windows` entry (whole bus windows) so unlisted
+   registers log instead of faulting; `excluded` blocks stay unmapped. `create_unimplemented_device` maps at priority -1000,
    the same as the per-peripheral stubs, and overlapping regions at equal priority have no
    defined winner. So build the catch-all by hand at a lower priority: create a
    `TYPE_UNIMPLEMENTED_DEVICE`, set `name` and `size`, realize it, then

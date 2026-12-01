@@ -341,6 +341,13 @@ def main() -> int:
 
     text = serial_text()
     log = parse_qemu_log(run / "qemu.log")
+    # Accesses that landed in a catch-all window or any region the spec has no peripheral for:
+    # the firmware uses a block intake missed.
+    spec_path = soc_dir / "spec" / "soc.yaml"
+    spec = (yaml.safe_load(spec_path.read_text()) or {}) if spec_path.exists() else {}
+    known = {p.get("name") for p in spec.get("peripherals") or []}
+    unlisted = [[d, n] for d, n in log["unimp_by_device"]
+                if d not in known and d.removeprefix(f"{a.soc}.") not in known and d.split(".")[-1] not in known]
     stdout_tail = (run / "stdout.log").read_text(errors="replace").splitlines()[-20:]
     summary = {
         "soc": a.soc,
@@ -361,6 +368,7 @@ def main() -> int:
         "pc_hotspots": hot,
         "hot_disasm": disasm.splitlines()[:30],
         **log,
+        "unimp_unlisted": unlisted,
     }
     (run / "summary.json").write_text(json.dumps(summary, indent=2))
     md = render_md(summary, run)
@@ -386,6 +394,9 @@ def render_md(s: dict, run: Path) -> str:
                        f"{' (SPINNING)' if h['spinning'] else ''}; top {h['top_pcs'][:3]}")
         if s["hot_disasm"]:
             out += ["```", *s["hot_disasm"], "```"]
+    if s.get("unimp_unlisted"):
+        out += ["", "## accesses outside every spec peripheral (catch-all window or unlisted region)"]
+        out += [f"- {d}: {n}" for d, n in s["unimp_unlisted"]]
     if s["unimp_by_device"]:
         out += ["", "## unimplemented devices (by access count)"]
         out += [f"- {d}: {n}" for d, n in s["unimp_by_device"][:20]]
