@@ -23,7 +23,7 @@ Always read `socs/<soc>/STATUS.md` first and resume from the first phase not mar
 
 | # | Phase | How | Done when |
 |---|---|---|---|
-| 0 | Workspace | `scripts/new-soc.sh <soc> --arch <arm\|riscv32\|riscv64>` (clones/configures QEMU on first use, takes a few minutes; arch from the inputs, default arm); add `--base libafl` only if the user wants to fuzz this SoC with libafl_qemu - the base can't be switched later | worktree configured |
+| 0 | Workspace | `scripts/new-soc.sh <soc> --arch <arm\|riscv32\|riscv64>` (clones/configures QEMU on first use, takes a few minutes; arch from the inputs, default arm); add `--base libafl` only if the user wants to fuzz this SoC with libafl_qemu - the base can't be switched in place (to fuzz a finished upstream port: new workspace `<soc>-libafl` with `--base libafl`, copy `inputs/`, `intake/`, `spec/`, `run.yaml`, cherry-pick the `soc/<soc>` commits and fix what the older QEMU lacks, then one bring-up run) | worktree configured |
 | 1 | Intake | workflow `soc-intake` with `args: {soc}`, or skill `qemu-soc-intake` for a small input set | `scripts/spec-check.py <soc>` passes |
 | 2 | Scaffold | skill `qemu-soc-scaffold` | machine builds, first `bringup-run.py` produces a summary |
 | 3 | Devices | workflow `soc-devices` with `args: {soc}` (parallel, one agent per `strategy: new` peripheral or CPU) | build OK, qtests pass |
