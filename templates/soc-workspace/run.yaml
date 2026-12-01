@@ -5,7 +5,7 @@ qemu_binary: __QEMU_BINARY__
 serial_count: 1                   # how many -serial file:... backends (console UART index matters)
 timeout: 120                      # hard stop, seconds
 stall_seconds: 15                 # stop when serial output has been silent this long
-max_log_mb: 256                   # stop (outcome log-flood) when qemu.log grows past this
+max_log_mb: 256                   # stop when qemu.log grows past this (log-flood if it is a runaway)
 log_flags: unimp,guest_errors     # add ',int' to log exceptions (noisy once Linux is up)
 pc_samples: 30
 args:                             # boot images and extra options, e.g.

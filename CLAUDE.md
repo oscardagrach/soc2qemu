@@ -47,4 +47,4 @@ Python scripts run through `uv` (inline dependencies); don't call them with bare
   expected outcome `stall` after milestone `stage1`, spinning on `i2s +0x4`).
   `selftest-m3-libafl` is the same check on the libafl base (needs `scripts/build.sh selftest-m3-libafl` first).
   RISC-V: `make -C tests/fixture-rv32 && scripts/bringup-run.py selftest-rv32` (system
-  `qemu-system-riscv32`, `sifive_e`; expected `stall` after `stage1`, spinning on `qspi0 +0x4`).
+  `qemu-system-riscv32`, `sifive_e`; expected `stall` after `stage1`, spinning on `qspi0 +0x4`); `selftest-rv32-libafl` is the same on the libafl base).

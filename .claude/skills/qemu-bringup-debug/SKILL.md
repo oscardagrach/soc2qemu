@@ -13,7 +13,7 @@ bytes]; compare with the previous run. Log each iteration in `socs/<soc>/bringup
 ## Read the summary in this order
 1. `outcome`: `success` (done), `stall` (serial went quiet), `timeout`, `qemu-exited`
    (look at `stdout_tail`: abort/assert = a model or machine bug, fix that first), `log-flood`
-   (qemu.log passed `max_log_mb`: usually a runaway guest, e.g. a bad sp pushing through a stub
+   (qemu.log passed `max_log_mb` with thousands of distinct addresses: usually a runaway guest, e.g. a bad sp pushing through a stub
    window; `unimp_last` and `pc_hotspots` show where, `log_truncated` counts what was not itemized).
 2. `pc_hotspots`: `spinning: true` with a small `hot_range` is a polling loop.
    `hot_disasm` shows the loop: find the load (`ldr`; RISC-V `lw`) whose address the loop compares -

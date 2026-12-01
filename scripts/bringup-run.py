@@ -13,8 +13,9 @@ serialN.log,qemu.log,cmdline.txt}. Prints summary.md. Exit status: 0 if the last
 was reached, 1 otherwise (2 on setup errors).
 
 Stops early when the final milestone is reached, when QEMU exits, when no serial output
-has appeared for `stall_seconds`, or when qemu.log passes `max_log_mb` (outcome `log-flood`,
-usually a runaway guest writing across a stub window). Before stopping it samples every CPU's PC through QMP to
+has appeared for `stall_seconds`, or when qemu.log passes `max_log_mb`. That last one is
+outcome `log-flood` when the log holds more than MAX_DISTINCT distinct accesses/messages
+(a runaway guest writing across a stub window), else `stall` (a tight poll on a stub). Before stopping it samples every CPU's PC through QMP to
 find where the guest is spinning, and disassembles the hottest spot.
 """
 import argparse
@@ -341,6 +342,10 @@ def main() -> int:
 
     text = serial_text()
     log = parse_qemu_log(run / "qemu.log")
+    # A tight poll on a stub also fills the log fast, but touches only a few registers; only a
+    # guest spraying more than MAX_DISTINCT distinct offsets/messages counts as a flood.
+    if outcome == "log-flood" and not log["log_truncated"]:
+        outcome = "stall"
     # Accesses that landed in a catch-all window or any region the spec has no peripheral for:
     # the firmware uses a block intake missed.
     spec_path = soc_dir / "spec" / "soc.yaml"

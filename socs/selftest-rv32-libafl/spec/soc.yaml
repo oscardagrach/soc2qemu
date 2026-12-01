@@ -1,0 +1,56 @@
+# Self-test spec (libafl base): QEMU's existing sifive_e board running tests/fixture-rv32. Only the parts the
+# fixture touches are described. Sources are QEMU's own board code (qemu:<file>:<line>) and
+# the fixture (fixture:<file>).
+soc:
+  name: selftest-rv32-libafl
+  vendor: SiFive
+  family: FE310 (sifive_e)
+  arch: riscv32
+  profile: mcu
+  qemu_binary: qemu-system-riscv32
+  board_name: sifive_e
+  src: [qemu:hw/riscv/sifive_e.c]
+
+cpus:
+  - {cluster: 0, type: sifive-e31, count: 1, hartid_base: 0, resetvec: 0x1004,
+     src: [qemu:include/hw/riscv/sifive_cpu.h:24, qemu:hw/riscv/sifive_e.c:188]}
+
+interrupt_controller: {type: plic, base: 0xc000000, src: [qemu:hw/riscv/sifive_e.c:55]}
+
+memory:
+  - {name: mrom, kind: rom, base: 0x1000, size: 0x2000, src: [qemu:hw/riscv/sifive_e.c:52]}
+  - {name: xip, kind: rom, base: 0x20000000, size: 0x20000000, src: [qemu:hw/riscv/sifive_e.c:68]}
+  - {name: dtim, kind: ram, base: 0x80000000, size: 0x4000, src: [qemu:hw/riscv/sifive_e.c:69]}
+
+peripherals:
+  - name: uart0
+    class: uart
+    compatible: [sifive,uart0]
+    base: 0x10013000
+    size: 0x1000
+    irqs: [{line: 0, num: 3}]
+    strategy: reuse
+    qemu_model: riscv.sifive.uart
+    boot_critical: true
+    confidence: high
+    src: [qemu:hw/riscv/sifive_e.c:61, qemu:include/hw/riscv/sifive_e.h:82]
+  - name: qspi0
+    class: qspi
+    base: 0x10014000
+    size: 0x1000
+    strategy: stub
+    boot_critical: true
+    notes: fixture polls +0x4 bit 0 forever (intentional hang)
+    confidence: high
+    src: [qemu:hw/riscv/sifive_e.c:62, fixture:tests/fixture-rv32/main.c]
+
+boot:
+  chain: [app]
+  reset_vector: 0x1004
+  entry_mode: elf
+  console: uart0
+  boot_media: []
+  notes: mask ROM at 0x1004 jumps to 0x20400000, where the fixture is linked
+  src: [qemu:hw/riscv/sifive_e.c, fixture:tests/fixture-rv32/link.ld]
+
+open_questions: []
