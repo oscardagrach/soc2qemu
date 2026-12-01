@@ -80,7 +80,9 @@ def main() -> int:
     if not summaries:
         print(f"warning: no bring-up runs in {ws}/bringup/runs; profile will lack runtime data", file=sys.stderr)
 
-    periph = {p["name"]: p for p in spec.get("peripherals", []) if p.get("name")}
+    # Catch-all windows too, so reads that land in one still resolve to an address.
+    periph = {p["name"]: p for p in spec.get("windows") or [] if p.get("name")}
+    periph |= {p["name"]: p for p in spec.get("peripherals", []) if p.get("name")}
 
     inputs: dict[tuple, dict] = {}
     for s in summaries:
