@@ -12,8 +12,9 @@ Reads socs/<soc>/run.yaml, writes socs/<soc>/bringup/runs/NNN/{summary.json,summ
 serialN.log,qemu.log,cmdline.txt}. Prints summary.md. Exit status: 0 if the last milestone
 was reached, 1 otherwise (2 on setup errors).
 
-Stops early when the final milestone is reached, when QEMU exits, or when no serial output
-has appeared for `stall_seconds`. Before stopping it samples every CPU's PC through QMP to
+Stops early when the final milestone is reached, when QEMU exits, when no serial output
+has appeared for `stall_seconds`, or when qemu.log passes `max_log_mb` (outcome `log-flood`,
+usually a runaway guest writing across a stub window). Before stopping it samples every CPU's PC through QMP to
 find where the guest is spinning, and disassembles the hottest spot.
 """
 import argparse
@@ -42,6 +43,7 @@ PC_RES = [
     re.compile(r"\bR15=([0-9a-fA-F]{8})\b"),     # AArch32 / M-profile
     re.compile(r"^\s*pc\s+([0-9a-fA-F]{8,16})\s*$"),  # RISC-V (" pc       80000000")
 ]
+MAX_DISTINCT = 5000  # distinct unimp (device, rw, offset) / log-message keys kept per run
 DEFAULT_BINARY = {"arm": "qemu-system-aarch64", "riscv32": "qemu-system-riscv32", "riscv64": "qemu-system-riscv64"}
 
 
@@ -177,7 +179,12 @@ def hotspots(hist: dict, window: int = 64) -> list[dict]:
 
 
 def parse_qemu_log(path: Path) -> dict:
+    # A runaway guest can touch millions of distinct offsets; keep the first MAX_DISTINCT keys
+    # (init order) and count the rest, plus a rolling window of the most recent distinct keys.
     unimp = collections.OrderedDict()
+    recent = collections.OrderedDict()
+    by_dev = collections.Counter()
+    dropped = collections.Counter()
     errors = collections.OrderedDict()
     tail = collections.deque(maxlen=25)
     other_lines = 0
@@ -188,8 +195,21 @@ def parse_qemu_log(path: Path) -> dict:
                 m = UNIMP_RE.match(line)
                 if m:
                     key = (m["dev"], m["rw"], int(m["off"], 16))
-                    e = unimp.setdefault(key, {"device": m["dev"], "rw": m["rw"], "offset": hex(int(m["off"], 16)),
-                                               "size": int(m["size"]), "count": 0, "values": []})
+                    by_dev[m["dev"]] += 1
+                    e = unimp.get(key) or recent.get(key)
+                    if e is None:
+                        e = {"device": m["dev"], "rw": m["rw"], "offset": hex(int(m["off"], 16)),
+                             "size": int(m["size"]), "count": 0, "values": []}
+                        if len(unimp) < MAX_DISTINCT:
+                            unimp[key] = e
+                        else:
+                            dropped["accesses"] += 1
+                    elif key not in unimp:
+                        dropped["accesses"] += 1
+                    recent[key] = e
+                    recent.move_to_end(key)
+                    if len(recent) > 15:
+                        recent.popitem(last=False)
                     e["count"] += 1
                     if m["val"] and len(e["values"]) < 4 and ("0x" + m["val"]) not in e["values"]:
                         e["values"].append("0x" + m["val"])
@@ -198,18 +218,22 @@ def parse_qemu_log(path: Path) -> dict:
                 if not line.strip():
                     continue
                 norm = HEX_RE.sub("0x?", line)[:200]
-                e = errors.setdefault(norm, {"example": line[:300], "count": 0})
-                e["count"] += 1
+                e = errors.get(norm)
+                if e is None and len(errors) < MAX_DISTINCT:
+                    e = errors[norm] = {"example": line[:300], "count": 0}
+                if e is not None:
+                    e["count"] += 1
+                else:
+                    dropped["log_lines"] += 1
                 other_lines += 1
                 tail.append(line[:300])
-    by_dev = collections.Counter()
-    for e in unimp.values():
-        by_dev[e["device"]] += e["count"]
     return {
         "unimp_by_device": by_dev.most_common(),
         # first-seen order matters: early accesses are init, late ones are what the guest is stuck on
         "unimp_accesses": list(unimp.values()),
-        "unimp_last": list(unimp.values())[-15:],
+        "unimp_last": list(recent.values()),
+        # accesses/lines not itemized above because MAX_DISTINCT keys were already kept
+        "log_truncated": dict(dropped),
         "log_messages": sorted(errors.values(), key=lambda e: -e["count"])[:40],
         "log_tail": list(tail),
     }
@@ -235,6 +259,7 @@ def main() -> int:
 
     timeout = a.timeout or float(cfg.get("timeout", 60))
     stall = float(cfg.get("stall_seconds", 15))
+    max_log = float(cfg.get("max_log_mb", 256)) * 1024 * 1024
     nserial = int(cfg.get("serial_count", 1))
     milestones = [(m["name"], re.compile(m["regex"])) for m in cfg.get("milestones", [])]
     qmp_path = Path(f"/tmp/kit-qmp-{os.getpid()}.sock")  # unix socket paths have a ~108 byte limit
@@ -288,6 +313,10 @@ def main() -> int:
             break
         if now - start > timeout:
             outcome = "timeout"
+            break
+        qlog = run / "qemu.log"
+        if qlog.exists() and qlog.stat().st_size > max_log:
+            outcome = "log-flood"
             break
 
     hist, disasm, hot = {}, "", []
@@ -360,6 +389,8 @@ def render_md(s: dict, run: Path) -> str:
     if s["unimp_by_device"]:
         out += ["", "## unimplemented devices (by access count)"]
         out += [f"- {d}: {n}" for d, n in s["unimp_by_device"][:20]]
+        if s.get("log_truncated"):
+            out += ["", f"qemu.log had more than {MAX_DISTINCT} distinct keys; not itemized: {s['log_truncated']}"]
         out += ["", "## last distinct unimplemented accesses (most recent last)"]
         out += [f"- {e['device']} {e['rw']} +{e['offset']} size {e['size']} x{e['count']}"
                 f"{(' values ' + ','.join(e['values'])) if e['values'] else ''}" for e in s["unimp_last"]]

@@ -27,7 +27,7 @@ const RUN = {
   properties: {
     buildOk: { type: 'boolean' },
     run: { type: 'string' },
-    outcome: { type: 'string', enum: ['success', 'stall', 'timeout', 'qemu-exited', 'not-run'] },
+    outcome: { type: 'string', enum: ['success', 'stall', 'timeout', 'qemu-exited', 'log-flood', 'not-run'] },
     milestones: { type: 'integer' },
     serialBytes: { type: 'integer' },
     lastMilestone: { type: 'string' },
