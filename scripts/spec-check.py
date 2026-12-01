@@ -23,6 +23,7 @@ from pathlib import Path
 import yaml
 
 KIT = Path(__file__).resolve().parent.parent
+FUZZ_ROLE = r"data1?|(ready|empty)(=(0x[0-9a-fA-F]+|[0-9]+))?|rxdata=(0x[0-9a-fA-F]+|[0-9]+)"
 
 
 def as_int(v):
@@ -108,6 +109,13 @@ def main() -> int:
                 errors.append(f"{n}: strategy reuse but no qemu_model")
             elif not qom_exists(tree, p["qemu_model"]):
                 errors.append(f"{n}: qemu_model {p['qemu_model']!r} not found in QEMU tree")
+        fi = p.get("fuzz_input")
+        if fi is not None:
+            regs = fi.get("regs") if isinstance(fi, dict) else None
+            if not regs or any(not isinstance(r, dict) or as_int(r.get("offset")) is None
+                               or not re.fullmatch(FUZZ_ROLE, str(r.get("role", ""))) for r in regs):
+                errors.append(f"{n}: fuzz_input needs regs: [{{offset, role}}], role data1, ready[=V], "
+                              f"empty[=V] or rxdata=V")
         if not p.get("src"):
             warnings.append(f"{n}: no src provenance")
         if p.get("boot_critical") and p.get("confidence") == "low":

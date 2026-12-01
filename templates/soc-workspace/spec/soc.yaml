@@ -43,6 +43,9 @@ peripherals: []
 #    strategy: reuse | new | stub        # reuse an existing QEMU model, write a new one, or create_unimplemented_device
 #    qemu_model: serial-mm               # for reuse: QOM type name verified in the tree
 #    boot_critical: true                 # touched by the boot chain we target
+#    fuzz_input:                         # optional: receive registers for fuzzing, when the model isn't
+#      regs: [{offset: 0x18, name: FR, role: empty=0x10}, {offset: 0x0, name: DR, role: data1}]
+#      tx_polls_status: true             # in reference/input-regs.yaml (new models; serial-mm regshift)
 #    notes: ""
 #    confidence: high
 #    src: []

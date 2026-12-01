@@ -33,6 +33,9 @@ existing model of the same class) to copy current idioms.
 - Mandatory: `REG32`/`FIELD` defines, reset hold phase restoring reset values, VMState,
   trace events for reads/writes, `LOG_GUEST_ERROR` for bad offsets/sizes, MMIO ops
   `.valid/.impl` sizes matching the hardware.
+- A new model that receives bytes (UART, console) gets a `fuzz_input` entry on its peripheral
+  in `spec/soc.yaml` (receive status and data registers with their roles, format in
+  `reference/input-regs.yaml`), so the fuzz profile can feed input through it.
 
 ## Verify
 1. `scripts/build.sh <soc> --files <your .c files>` - the result covers only your files, so

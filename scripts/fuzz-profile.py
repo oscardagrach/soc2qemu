@@ -15,6 +15,9 @@ last N) into socs/<soc>/fuzz/profile.yaml (schema soc2qemu-fuzz-profile/1):
 - memory / mmio: the address map
 - input_candidates: MMIO reads no model answered, resolved to absolute addresses; `polled`
   marks the ones read in a loop (good places to feed fuzz input)
+- input_registers: receive registers of modelled peripherals (UARTs), with soc2qemu-fuzz
+  roles, from reference/input-regs.yaml or a peripheral's `fuzz_input` in the spec; the
+  boot console comes first
 - snapshot_candidates: boot milestones reached and the PCs where firmware waited
 - baseline_log_messages: QEMU log noise seen in normal boots, to keep out of a crash oracle
 - targets: left empty here; start_pc / end_pc / input buffer come from firmware analysis
@@ -59,6 +62,33 @@ def resolve(device: str, soc: str, periph: dict) -> dict | None:
         if cand in periph:
             return periph[cand]
     return None
+
+
+def input_registers(spec: dict) -> list[dict]:
+    """Receive registers of enabled peripherals whose model (or spec `fuzz_input`) is known."""
+    table = yaml.safe_load((KIT / "reference" / "input-regs.yaml").read_text()) or {}
+    console = (spec.get("boot") or {}).get("console")
+    out = []
+    for p in spec.get("peripherals", []):
+        if p.get("status", "okay") == "disabled":
+            continue
+        entry, source = p.get("fuzz_input"), "spec"
+        if not entry:
+            entry, source = table.get(p.get("qemu_model") or ""), "reference/input-regs.yaml"
+        base = as_int(p.get("base"))
+        if not entry or base is None:
+            continue
+        out.append({
+            "peripheral": p["name"],
+            "qemu_model": p.get("qemu_model"),
+            "console": p["name"] == console,
+            "regs": [{"name": r.get("name"), "offset": hex(as_int(r["offset"])),
+                      "address": hex(base + as_int(r["offset"])), "role": r["role"]} for r in entry["regs"]],
+            "tx_polls_status": bool(entry.get("tx_polls_status")),
+            **({"notes": entry["notes"]} if entry.get("notes") else {}),
+            "source": source,
+        })
+    return sorted(out, key=lambda e: not e["console"])
 
 
 def main() -> int:
@@ -153,6 +183,7 @@ def main() -> int:
         "mmio": [{k: hexify(p.get(k)) for k in ("name", "class", "base", "size", "strategy", "qemu_model", "boot_critical")}
                  for p in spec.get("peripherals", [])],
         "input_candidates": input_list,
+        "input_registers": input_registers(spec),
         "snapshot_candidates": {"milestones": milestones, "hot_pcs": hot},
         "baseline_log_messages": list(noise.values()),
         "targets": {"start_pc": None, "end_pc": None, "input_buffer": None, "input_max_len": None,
@@ -165,7 +196,8 @@ def main() -> int:
     out.write_text(yaml.safe_dump(profile, sort_keys=False, width=120))
     print(f"{out}: base {profile['qemu']['base']} (QEMU {profile['qemu']['version']}), "
           f"{len(summaries)} runs, {len(input_list)} input candidates "
-          f"({sum(c['polled'] for c in input_list)} polled), {len(hot)} hot PCs")
+          f"({sum(c['polled'] for c in input_list)} polled), {len(profile['input_registers'])} input register sets, "
+          f"{len(hot)} hot PCs")
     if not profile["qemu"]["libafl_compatible"]:
         print("note: port is on upstream QEMU; libafl_qemu needs a port based on qemu-libafl-bridge "
               "(scripts/new-soc.sh <soc> --base libafl)", file=sys.stderr)

@@ -19,8 +19,9 @@ AFL++'s QEMU fork instead of upstream: `scripts/new-soc.sh <soc> --base libafl` 
 `base: "libafl"` in the `soc-port` workflow). The fork tracks an older QEMU (10.2.0 today), and
 the base can't be switched after porting starts. After bring-up,
 `scripts/fuzz-profile.py <soc>` writes `socs/<soc>/fuzz/profile.yaml`: the address map, MMIO
-registers the firmware polls (input candidates), boot milestones and hot PCs (snapshot
-candidates), and the QEMU tree to point `LIBAFL_QEMU_DIR` at. The harness itself lives in
+registers the firmware polls (input candidates), the receive registers of its UARTs (input
+registers, from `reference/input-regs.yaml` or a peripheral's `fuzz_input`), boot milestones
+and hot PCs (snapshot candidates), and the QEMU tree to point `LIBAFL_QEMU_DIR` at. The harness itself lives in
 [soc2qemu-fuzz](https://github.com/oscardagrach/soc2qemu-fuzz).
 
 ## Resume or run one phase

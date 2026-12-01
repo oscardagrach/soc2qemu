@@ -16,6 +16,7 @@ contributions; local experiments are permitted).
 - `templates/soc-workspace/` - copied by `scripts/new-soc.sh`.
 - `reference/qemu-conventions.md` - QEMU idioms and reference files (the tree wins on conflict).
 - `reference/compat-map.yaml` - DT compatible -> existing QEMU model.
+- `reference/input-regs.yaml` - QEMU UART model -> receive registers, for fuzzing input.
 - `.claude/skills/` - `qemu-soc-port` (entry point), `qemu-soc-intake`, `qemu-soc-scaffold`,
   `qemu-device-model`, `qemu-bringup-debug`, `qemu-firmware-re`.
 - `.claude/workflows/` - `soc-port` (end to end), `soc-intake`, `soc-devices`, `soc-bringup`.
@@ -30,7 +31,7 @@ contributions; local experiments are permitted).
 | `scripts/dts2spec.py <dts/dtb> [-I dir]` | DTS -> partial spec (ranges, IRQs, clocks, reuse candidates) |
 | `scripts/pdf2text.sh <soc> <pdf>` | TRM -> greppable text with page markers |
 | `scripts/spec-check.py <soc>` | validate spec (overlaps, strategies, models exist in tree, every block in `intake/address-map.yaml` covered or excluded) |
-| `scripts/fuzz-profile.py <soc>` | export `fuzz/profile.yaml` (address map, polled MMIO reads, snapshot candidates) for a fuzzing harness |
+| `scripts/fuzz-profile.py <soc>` | export `fuzz/profile.yaml` (address map, polled MMIO reads, UART receive registers, snapshot candidates) for a fuzzing harness |
 | `scripts/bringup-run.py <soc> [--label x] [-- qemu args]` | boot once; milestones, stall detection, PC hotspots via QMP, unimp/guest-error triage -> `bringup/runs/NNN/summary.{json,md}` |
 
 Python scripts run through `uv` (inline dependencies); don't call them with bare `python3`.

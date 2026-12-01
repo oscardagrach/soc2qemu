@@ -1,0 +1,68 @@
+# QOM type -> the registers firmware reads to receive bytes, for fuzzing input through them.
+# Checked against upstream QEMU 11.1.50 (qemu-src a19f59a72d, 2026-12-01). scripts/fuzz-profile.py
+# exports these per peripheral (`input_registers` in fuzz/profile.yaml); a peripheral's own
+# `fuzz_input` in spec/soc.yaml wins over this table (use it for new models, or a model whose
+# layout depends on properties, such as serial-mm and its regshift).
+#
+# Roles are soc2qemu-fuzz's (qemu/soc2qemu-fuzz-mmio.c in that project):
+#   data1      one input byte per read
+#   ready=V    reads V while input remains, 0 after
+#   empty=V    reads 0 while input remains, V after
+#   rxdata=V   one input byte per read while input remains, V after (data and empty flag in one register)
+# tx_polls_status: the transmit path polls the same status register, so echoed output keeps
+# reading "no data" after the input runs out; a harness should then end runs on virtual time
+# (soc2qemu-fuzz's --grace-us) rather than on a count of reads.
+
+pl011:
+  regs:
+    - {offset: 0x18, name: UARTFR, role: empty=0x10, src: "hw/char/pl011.c:56 (PL011_FLAG_RXFE), :300"}
+    - {offset: 0x0, name: UARTDR, role: data1, src: "hw/char/pl011.c:294"}
+  tx_polls_status: true   # TXFF is bit 5 of UARTFR
+
+cmsdk-apb-uart:
+  regs:
+    - {offset: 0x4, name: STATE, role: ready=0x2, src: "hw/char/cmsdk-apb-uart.c:33-35 (RXFULL bit 1)"}
+    - {offset: 0x0, name: DATA, role: data1, src: "hw/char/cmsdk-apb-uart.c:32"}
+  tx_polls_status: true   # TXFULL is bit 0 of STATE
+
+nrf51_soc.uart:
+  regs:
+    - {offset: 0x108, name: EVENTS_RXDRDY, role: ready, src: "include/hw/char/nrf51_uart.h:33"}
+    - {offset: 0x518, name: RXD, role: data1, src: "include/hw/char/nrf51_uart.h:53"}
+  tx_polls_status: false  # TX waits on EVENTS_TXDRDY (+0x11c)
+
+riscv.sifive.uart:
+  regs:
+    - {offset: 0x4, name: RXFIFO, role: rxdata=0x80000000, src: "hw/char/sifive_uart.c:165-174 (bit 31 = empty)"}
+  tx_polls_status: false  # TX polls TXFIFO (+0x0) bit 31
+
+stm32f2xx-usart:
+  regs:
+    - {offset: 0x0, name: USART_SR, role: ready=0x20, src: "include/hw/char/stm32f2xx_usart.h:32,49 (RXNE)"}
+    - {offset: 0x4, name: USART_DR, role: data1, src: "include/hw/char/stm32f2xx_usart.h:33"}
+  tx_polls_status: true   # TXE is bit 7 of SR
+
+stm32l4x5-usart:
+  regs:
+    - {offset: 0x1c, name: ISR, role: ready=0x20, src: "hw/char/stm32l4x5_usart.c:114,132 (RXNE)"}
+    - {offset: 0x24, name: RDR, role: data1, src: "hw/char/stm32l4x5_usart.c:152"}
+  tx_polls_status: true   # TXE is bit 7 of ISR
+
+cadence_uart:
+  regs:
+    - {offset: 0x2c, name: SR, role: empty=0x2, src: "hw/char/cadence_uart.c:48,116 (RXEMPTY)"}
+    - {offset: 0x30, name: TX_RX_FIFO, role: data1, src: "hw/char/cadence_uart.c:117"}
+  tx_polls_status: true   # TXFULL is bit 4 of SR
+
+exynos4210.uart:
+  regs:
+    - {offset: 0x10, name: UTRSTAT, role: ready=0x1, src: "hw/char/exynos4210_uart.c:50,129"}
+    - {offset: 0x24, name: URXH, role: data1, src: "hw/char/exynos4210_uart.c:55"}
+  tx_polls_status: true   # Tx buffer empty is bit 1 of UTRSTAT
+
+imx.serial:
+  regs:
+    - {offset: 0x98, name: USR2, role: ready=0x1, src: "hw/char/imx_serial.c:229 (case 0x26 = 0x98 >> 2), include/hw/char/imx_serial.h:65 (RDR)"}
+    - {offset: 0x0, name: URXD, role: data1, src: "hw/char/imx_serial.c:196"}
+  tx_polls_status: true   # TXDC is bit 3 of USR2
+  notes: "data1 returns the bare byte without URXD_CHARRDY (bit 15); fine for drivers that check USR2.RDR first"
